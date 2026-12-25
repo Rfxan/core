@@ -15,7 +15,7 @@ from volvocarsapi.auth import (
     VOLVOID_MIGRATION_URL,
     VOLVOID_SERVER,
 )
-from volvocarsapi.models import VolvoAuthException
+from volvocarsapi.models import VolvoApiException, VolvoAuthException
 
 from homeassistant.components.volvo.api import TOKEN_REFRESH_FORBIDDEN_GRACE
 from homeassistant.components.volvo.const import DATA_REFRESH_FORBIDDEN, DOMAIN
@@ -190,6 +190,23 @@ async def test_vehicle_auth_failure(
     configure_mock(mock_method, return_value=None, side_effect=VolvoAuthException())
     assert not await setup_integration()
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+
+
+@pytest.mark.parametrize(
+    "api_method", ["async_get_vehicle_details", "async_get_commands"]
+)
+async def test_api_failure_retries_setup(
+    mock_config_entry: MockConfigEntry,
+    setup_integration: Callable[[], Awaitable[bool]],
+    mock_api: VolvoCarsApi,
+    api_method: str,
+) -> None:
+    """Test setup is retried when loading the vehicle or its commands fails."""
+    mock_method: AsyncMock = getattr(mock_api, api_method)
+
+    configure_mock(mock_method, side_effect=VolvoApiException("TimeoutError", ""))
+    assert not await setup_integration()
+    assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
 
 
 async def test_oauth_implementation_not_available(
